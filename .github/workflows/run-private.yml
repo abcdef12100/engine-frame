@@ -1,0 +1,43 @@
+name: run-private
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: job id
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  run:
+    if: github.actor == 'abcdef12100'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: checkout private data
+        uses: actions/checkout@v4
+        with:
+          repository: abcdef12100/house-data
+          token: ${{ secrets.HOUSE_PAT }}
+          path: private
+          persist-credentials: true
+      - name: run job
+        env:
+          JOB_ID: ${{ inputs.job }}
+        run: |
+          set -euo pipefail
+          cd private
+          test -f "jobs/$JOB_ID/run.sh"
+          bash "jobs/$JOB_ID/run.sh" > "/tmp/job.log" 2>&1 || { echo "job failed"; exit 1; }
+          echo "job done"
+      - name: push result
+        env:
+          JOB_ID: ${{ inputs.job }}
+        run: |
+          set -euo pipefail
+          cd private
+          git config user.name "engine"
+          git config user.email "engine@users.noreply.github.com"
+          git add -A "jobs/$JOB_ID" || true
+          git diff --cached --quiet || git commit -m "result $JOB_ID"
+          git push origin HEAD:main
